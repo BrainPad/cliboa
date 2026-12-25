@@ -60,6 +60,21 @@ class TestDownload(object):
             d.execute()
         assert "Http request failed" in str(execinfo.value)
 
+    @pytest.mark.parametrize("attempts", [1, 3])
+    @patch("cliboa.adapter.http.sleep")
+    @patch("cliboa.adapter.http.requests.get", side_effect=HTTPError("request failed"))
+    def test_waits_only_before_another_attempt(self, mock_get, mock_sleep, attempts, tmp_path):
+        dest = tmp_path / "download"
+        download = Download("https://example.test/", dest, 1, attempts, 2)
+
+        with pytest.raises(HTTPError, match="failed after all retries"):
+            download.execute()
+
+        assert mock_get.call_count == attempts
+        assert mock_sleep.call_count == attempts - 1
+        assert all(call.args == (2,) for call in mock_sleep.call_args_list)
+        assert not dest.exists()
+
 
 class TestUpload(object):
     def setup_method(self, method):
